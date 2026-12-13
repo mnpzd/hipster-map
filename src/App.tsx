@@ -7,6 +7,7 @@ import { usePlaces } from './hooks/usePlaces'
 import { useAuth } from './context/AuthContext'
 import type { Place } from './types'
 import markerIcon from './assets/marker-icon.png'
+import { pluralize } from './lib/pluralize'
 
 type EditorState =
   | { mode: 'create'; lat: number; lng: number }
@@ -100,7 +101,9 @@ export default function App() {
       <header className="header">
         <h1 className="header__title">Крутая карта крутых мест</h1>
         <div className="header__right">
-          <span className="header__counter">Отмечено мест: {places.length}</span>
+          <span className="header__counter">
+            Отмечено {pluralize(places.length, ['место', 'места', 'мест'])}
+          </span>
           {authCtx.status === 'authenticated' && authCtx.user.name && (
             <div className="header__user-pill">
               <img className="header__user-icon" src={markerIcon} alt="" />
