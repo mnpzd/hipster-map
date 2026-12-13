@@ -1,22 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Place } from '../types'
 import { supabase, type PlacesRow } from '../lib/api/supabase'
-
-/**
- * Map a Supabase places row to our internal Place type.
- */
-function placeRowToPlace(row: PlacesRow): Place {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    name: row.name,
-    note: row.note,
-    lat: row.lat,
-    lng: row.lng,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }
-}
+import { placeRowToPlace } from '../lib/data-mappers'
+import { isValidPlace } from '../lib/validators'
 
 // ------------------------------------------------------------------
 // Migration helpers — localStorage (v1) → Supabase
@@ -34,20 +20,6 @@ function loadLocalPlaces(): Place[] {
   } catch {
     return []
   }
-}
-
-function isValidPlace(value: unknown): value is Place {
-  if (typeof value !== 'object' || value === null) return false
-  const p = value as Record<string, unknown>
-  return (
-    typeof p.id === 'string' &&
-    typeof p.name === 'string' &&
-    typeof p.note === 'string' &&
-    typeof p.lat === 'number' &&
-    typeof p.lng === 'number' &&
-    typeof p.createdAt === 'string' &&
-    typeof p.updatedAt === 'string'
-  )
 }
 
 /**

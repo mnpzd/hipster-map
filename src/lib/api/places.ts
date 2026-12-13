@@ -1,22 +1,7 @@
-import { supabase, type PlacesRow } from './supabase'
+import { supabase } from './supabase'
 import { ApiError } from './errors'
 import type { Place } from '../../types'
-
-/**
- * Map a Supabase places row to our internal Place type.
- */
-function placeRowToPlace(row: PlacesRow): Place {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    name: row.name,
-    note: row.note,
-    lat: row.lat,
-    lng: row.lng,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }
-}
+import { placeRowToPlace } from '../data-mappers'
 
 // ------------------------------------------------------------------
 // CRUD functions — Supabase

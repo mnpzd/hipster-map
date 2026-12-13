@@ -8,6 +8,7 @@ import { useAuth } from './context/AuthContext'
 import type { Place } from './types'
 import markerIcon from './assets/marker-icon.png'
 import { pluralize } from './lib/pluralize'
+import { sortByCreatedDesc } from './lib/place-utils'
 
 type EditorState =
   | { mode: 'create'; lat: number; lng: number }
@@ -23,7 +24,7 @@ export default function App() {
   const [editor, setEditor] = useState<EditorState | null>(null)
 
   const sortedPlaces = useMemo(
-    () => [...places].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    () => sortByCreatedDesc(places),
     [places],
   )
 

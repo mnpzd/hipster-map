@@ -1,12 +1,5 @@
 import type { Place } from '../types'
-
-const SNIPPET_LENGTH = 90
-
-function snippet(note: string): string {
-  const text = note.trim()
-  if (text.length <= SNIPPET_LENGTH) return text
-  return `${text.slice(0, SNIPPET_LENGTH).trimEnd()}…`
-}
+import { snippet } from '../lib/place-utils'
 
 type PlaceListProps = {
   places: Place[]
