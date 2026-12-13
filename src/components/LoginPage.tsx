@@ -1,9 +1,7 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 
 type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'conflict'
-
-const LAST_LOGIN_EMAIL_KEY = 'lastLoginEmail'
 
 interface LoginPageProps {
   initialStatus: AuthStatus
@@ -12,53 +10,40 @@ interface LoginPageProps {
 export function LoginPage({ initialStatus }: LoginPageProps) {
   const { login, register, status } = useAuth()
   const [mode, setMode] = useState<'login' | 'register'>('login')
-
-  // Uncontrolled email field: stored in a ref, persisted to localStorage.
-  // This avoids a React 19 bug where <input> loses its value when
-  // the `disabled` attribute toggles during status transitions
-  // (loading → conflict), which triggers a spurious onChange with an empty string.
-  const emailRef = useRef('')
-  const passwordRef = useRef('')
-  const nameRef = useRef('')
-
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
-
-  // Restore email from localStorage on mount (survives component remounts).
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(LAST_LOGIN_EMAIL_KEY)
-      if (saved) {
-        emailRef.current = saved
-      }
-    } catch { /* ignore */ }
-  }, [])
 
   // Use the combined status from context (may be set externally)
   const effectiveStatus = status !== 'idle' ? status : initialStatus
   const isProcessing = effectiveStatus === 'loading'
 
-  function handleSuccess() {
-    // Clear persisted email on successful auth.
+  // Restore last login email from localStorage on mount
+  useEffect(() => {
     try {
-      localStorage.removeItem(LAST_LOGIN_EMAIL_KEY)
+      const saved = localStorage.getItem('lastLoginEmail')
+      if (saved) {
+        setEmail(saved)
+      }
     } catch { /* ignore */ }
-  }
+  }, [])
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault()
-      const emailToUse = emailRef.current
       setError(null)
 
       try {
         if (mode === 'login') {
-          await login(emailToUse, password)
+          await login(email, password)
         } else {
-          await register(emailToUse, password, name || undefined)
+          await register(email, password, name || undefined)
         }
-        handleSuccess()
+        // Clear persisted email on successful auth
+        try {
+          localStorage.removeItem('lastLoginEmail')
+        } catch { /* ignore */ }
       } catch (err) {
         if (err instanceof Error) {
           setError(err.message)
@@ -67,7 +52,7 @@ export function LoginPage({ initialStatus }: LoginPageProps) {
         }
       }
     },
-    [mode, password, login, register, handleSuccess],
+    [mode, email, password, name, login, register],
   )
 
   function handleSwitch() {
@@ -77,9 +62,7 @@ export function LoginPage({ initialStatus }: LoginPageProps) {
     // Keep email — user may be registering instead of logging in
     // Clear name and password only
     setName('')
-    nameRef.current = ''
     setPassword('')
-    passwordRef.current = ''
   }
 
   return (
@@ -105,10 +88,7 @@ export function LoginPage({ initialStatus }: LoginPageProps) {
                 id="login-name"
                 className="field__input"
                 value={name}
-                onChange={(e) => {
-                  nameRef.current = e.target.value
-                  setName(e.target.value)
-                }}
+                onChange={(e) => setName(e.target.value)}
                 placeholder="Как вас зовут?"
               />
             </div>
@@ -122,16 +102,10 @@ export function LoginPage({ initialStatus }: LoginPageProps) {
               id="login-email"
               type="email"
               className="field__input"
-              defaultValue=""
-              ref={(el) => {
-                if (el && emailRef.current) {
-                  el.value = emailRef.current
-                }
-              }}
+              value={email}
               onChange={(e) => {
-                const next = e.target.value
-                emailRef.current = next
-                try { localStorage.setItem(LAST_LOGIN_EMAIL_KEY, next) } catch { /* */ }
+                setEmail(e.target.value)
+                try { localStorage.setItem('lastLoginEmail', e.target.value) } catch { /* */ }
               }}
               required
               autoComplete="email"
@@ -147,10 +121,7 @@ export function LoginPage({ initialStatus }: LoginPageProps) {
               type="password"
               className="field__input"
               value={password}
-              onChange={(e) => {
-                passwordRef.current = e.target.value
-                setPassword(e.target.value)
-              }}
+              onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               minLength={6}

@@ -1,3 +1,6 @@
+/**
+ * Internal user type — reflects Supabase Auth user with optional name from user_metadata.
+ */
 export type User = {
   id: string
   email: string
@@ -15,12 +18,6 @@ export type Place = {
   createdAt: string
   updatedAt: string
 }
-
-/**
- * Shape of a place stored in localStorage (v1 key).
- * Used for backwards-compatible migration from client-side IDs.
- */
-export type LocalPlaceV1 = Omit<Place, 'userId'>
 
 export type AuthState =
   | { status: 'idle' }

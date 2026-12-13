@@ -27,7 +27,7 @@ export function PlaceFormModal({
 }: PlaceFormModalProps) {
   const [name, setName] = useState(initialName)
   const [note, setNote] = useState(initialNote)
-  const [error, setError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     function handleKeydown(event: KeyboardEvent) {
@@ -41,13 +41,19 @@ export function PlaceFormModal({
     }
   }, [onCancel])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!name.trim()) {
-      setError('Введите название места.')
+      setSubmitError('Введите название места.')
       return
     }
-    onSubmit({ name, note })
+
+    try {
+      await onSubmit({ name, note })
+    } catch (err) {
+      // Save failed — keep modal open, show error, keep entered data
+      setSubmitError(err instanceof Error ? err.message : 'Не удалось сохранить место')
+    }
   }
 
   return (
@@ -72,7 +78,7 @@ export function PlaceFormModal({
               value={name}
               onChange={(event) => {
                 setName(event.target.value)
-                setError(null)
+                setSubmitError(null)
               }}
               autoFocus
             />
@@ -103,9 +109,9 @@ export function PlaceFormModal({
               {note.length}/{NOTE_MAX_LENGTH}
             </span>
           </div>
-          {error && (
+          {submitError && (
             <p className="form-error" role="alert">
-              {error}
+              {submitError}
             </p>
           )}
           <div className="modal__actions">

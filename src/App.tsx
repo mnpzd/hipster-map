@@ -104,10 +104,12 @@ export default function App() {
           <span className="header__counter">
             Отмечено {pluralize(places.length, ['место', 'места', 'мест'])}
           </span>
-          {authCtx.status === 'authenticated' && authCtx.user.name && (
+          {authCtx.status === 'authenticated' && (
             <div className="header__user-pill">
               <img className="header__user-icon" src={markerIcon} alt="" />
-              <span className="header__user-name">{authCtx.user.name}</span>
+              <span className="header__user-name">
+                {authCtx.user.name || authCtx.user.email}
+              </span>
               <button
                 className="header__user-logout"
                 onClick={authCtx.logout}

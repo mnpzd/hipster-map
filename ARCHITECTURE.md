@@ -22,19 +22,18 @@
 
 | Слой | Файл | Что делает |
 |---|---|---|
-| **AuthProvider** | `context/AuthContext.tsx` | `loading → authenticated / unauthenticated / conflict`. На маунте валидирует токен из `auth-token` в localStorage. Экспортирует `login`, `register`, `logout`, `refresh`. |
-| **usePlaces** | `hooks/usePlaces.ts` | CRUD для мест. При наличии `userId` — запросы к серверу. Без `userId` — чтение/запись в `localStorage` (ключ `hipster-map:v1`). |
+| **AuthProvider** | `context/AuthContext.tsx` | `idle → authenticated / unauthenticated / conflict`. На маунте восстанавливает сессию из Supabase localStorage. Слушает `onAuthStateChange` для F5-persistence. Экспортирует `login`, `register`, `logout`, `refresh`. |
+| **usePlaces** | `hooks/usePlaces.ts` | CRUD для мест через Supabase `places` таблица. Авто-миграция v1 localStorage → Supabase при первом входе. `user_id` привязывается при INSERT. RLS таблицы обеспечивает изоляцию по пользователю. |
 | **App state** | `App.tsx` | `selectedId` (выбранное место), `editor` (режим создания/редактирования), `focusNonce` (форсирует повторный зум карты). |
 
 ### 1.3 Сетевой слой
 
 | Файл | Роль |
 |---|---|
-| `lib/api/client.ts` | Централизованный `request<T>(path, options)`. Определяет режим по `VITE_API_URL`. Если пуст — маршрутизирует в mock. |
-| `lib/api/mock.ts` | Полная имитация API в памяти: пользователи, токены, места. `GET/POST/PATCH/DELETE` для `/auth/*` и `/places/*`. Пароли хранятся как `btoa()` (base64, **не хэш**). Данные сбрасываются при перезапуске dev-сервера. |
+| `lib/api/supabase.ts` | Инициализация Supabase клиента через `createClient()`. Экспортирует `supabase` инстанс, `PlacesRow` тип, `supabaseUserToUser()` маппер. |
 | `lib/api/errors.ts` | Класс `ApiError(status, message)`. |
 | `lib/api/places.ts` | CRUD эндпоинты: `getPlaces`, `createPlace`, `updatePlace`, `deletePlace`, `isNotFoundError`. |
-| `lib/api/auth.ts` | `login`, `register`, `logout`, `hasToken`. |
+| `lib/api/auth.ts` | `login`, `register`, `logout`. Использует Supabase Auth SDK (`signInWithPassword`, `signUp`, `signOut`). |
 
 ---
 
@@ -44,108 +43,95 @@
 
 | Поле | Тип | Обязательно | Источник |
 |---|---|---|---|
-| `id` | `string` (UUID) | Да | Генерируется mock/сервером |
-| `email` | `string` | Да | Ввод пользователя, уникальность по email (case-insensitive) |
-| `name` | `string?` | Нет | Ввод пользователя при регистрации |
-| `createdAt` | `string` (ISO 8601) | Да | Генерируется при создании |
+| `id` | `string` (UUID) | Да | Supabase Auth (автоматически) |
+| `email` | `string` | Да | Supabase Auth, уникальность enforced на уровне Auth |
+| `name` | `string?` | Нет | `user_metadata.name` из Supabase Auth (задаётся при регистрации) |
+| `createdAt` | `string` (ISO 8601) | Да | `user.created_at` из Supabase Auth |
 
 ### 2.2 Place
 
 | Поле | Тип | Обязательно | Источник |
 |---|---|---|---|
-| `id` | `string` (UUID) | Да | Генерируется mock/сервером (или `crypto.randomUUID()` в офлайн) |
-| `userId` | `string` | Да | Связь с пользователем, из токена на сервере; пустая строка `''` в офлайн-режиме |
+| `id` | `string` (UUID) | Да | Supabase (автоматически, генерируется на сервере) |
+| `user_id` | `string` | Да | Привязывается при INSERT, RLS фильтрует по текущему пользователю |
 | `name` | `string` | Да | Ввод пользователя, `trim()`, не пусто |
 | `note` | `string` | Нет | Ввод пользователя, `trim()`, макс 200 символов |
 | `lat` | `number` | Да | WGS-84, клик по карте |
 | `lng` | `number` | Да | WGS-84, клик по карте |
-| `createdAt` | `string` (ISO 8601) | Да | Генерируется при создании |
-| `updatedAt` | `string` (ISO 8601) | Да | Обновляется при каждой правке |
+| `created_at` | `string` (ISO 8601) | Да | Supabase (автоматически) |
+| `updated_at` | `string` (ISO 8601) | Да | Обновляется при каждой правке (клиент отправляет timestamp) |
 
-### 2.3 LocalPlaceV1 ( backward compatibility )
+### 2.3 Migrated Place (localStorage v1)
 
-```ts
-type LocalPlaceV1 = Omit<Place, 'userId'>
-```
-
-Используется только для загрузки данных из `localStorage` (ключ `hipster-map:v1`), созданного в v1 без авторизации.
+Старый формат мест из `localStorage` (ключ `hipster-map:v1`). Используется только для **миграции** — при первом входе данные конвертируются в Supabase и localStorage очищается.
 
 ---
 
 ## 3. Схемы данных
 
-### Схема 1: Хранение и связи
+### 3.1 Supabase Infrastructure
 
 ```
-┌──────────────────────────────────────────────────┐
-│                  localStorage                     │
-│                                                  │
-│  auth-token ────────────────────────────────────► │  "uuid-string"
-│                                                  │
-│  hipster-map:v1  ───────────────────────────────► │  [                    │
-│  (offline-only,                               │    { id, name, note,     │
-│   userId = '' }                               │      lat, lng,         │
-│                                                │      createdAt,        │
-│                                                │      updatedAt         │
-│                                                │    }                   │
-│                                                │  ]                     │
-│                                                │   ↑                    │
-│                                                │   │ only when          │
-│                                                │   │ userId is null     │
-└──────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                        Supabase Cloud                            │
+│                                                                  │
+│  ┌──────────────────────┐    ┌─────────────────────────────────┐│
+│  │  Auth (GoTrue)       │    │  PostgreSQL Database            ││
+│  │                      │    │                                 ││
+│  │  Users table         │    │  ┌──────────────────────────┐   ││
+│  │  (id, email,         │    │  │  places                  │   ││
+│  │   user_metadata,     │    │  │  ┌────────────────────┐  │   ││
+│  │   created_at)        │    │  │  │ id          uuid   │  │   ││
+│  │                      │    │  │  │ user_id     uuid   │  │   ││
+│  │  Sessions            │    │  │  │ name        text   │  │   ││
+│  │  (access_token,      │    │  │  │ note        text   │  │   ││
+│  │   refresh_token,     │    │  │  │ lat         float  │  │   ││
+│  │   expires_at)        │    │  │  │ lng         float  │  │   ││
+│  │                      │    │  │  │ created_at  timest │  │   ││
+│  │  RLS enabled         │    │  │  │ updated_at  timest │  │   ││
+│  └──────────────────────┘    │  │  └────────────────────┘  │   ││
+│                              │  └──────────────────────────┘   ││
+│                              │                                 ││
+│                              │  RLS Policies:                  ││
+│                              │  SELECT/INSERT/UPDATE/DELETE    ││
+│                              │  USING (auth.uid() = user_id)   ││
+│                              └─────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────┘
 
-
-         Memory (AuthContext + mock server)
-
-  ┌──────────────────┐          ┌──────────────────────────────┐
-  │  AuthState       │          │  mock.ts (in-memory)         │
-  │                  │          │                              │
-  │  ┌────────────┐  │          │  _users: [{                  │
-  │  │ loading    │  │          │    id, email,               │
-  │  ├────────────┤  │          │    passwordHash,            │
-  │  │ authenticated│ │          │    name?, createdAt         │
-  │  │  └─ user   │  │          │  }, ...]                    │
-  │  │  └─ token  │  │          │                              │
-  │  ├────────────┤  │          │  _tokens: {                  │
-  │  │ unauthenticated│    │   │    "token-uuid": "user-uuid"  │
-  │  ├────────────┤  │          │  }                           │
-  │  │ conflict   │  │          │                              │
-  │  └────────────┘  │          │  _places: [                   │
-  └──────────────────┘          │    {                         │
-                                │      id, userId, name,       │
-                                │      note, lat, lng,         │
-                                │      createdAt, updatedAt    │
-                                │    }, ...                    │
-                                │  ]                           │
-                                └──────────────────────────────┘
-
-
-         Данные, отправляемые на сервер (когда VITE_API_URL настроен)
-
-  POST /api/auth/register     → User + token
-  POST /api/auth/login        → User + token
-  GET  /api/auth/me           → validates token
-  POST /api/auth/logout       → invalidates token
-
-  GET    /api/places          → Place[]  (filtered by userId from token)
-  POST   /api/places          → Place    (userId filled from token)
-  PATCH  /api/places/:id      → Place    (userId check: only owner)
-  DELETE /api/places/:id      → 204      (userId check: only owner)
+Клиент (browser) → createClient(SUPABASE_URL, PUBLISHABLE_KEY)
+  → Auth: signInWithPassword / signUp / signOut / onAuthStateChange
+  → DB: supabase.from('places').select/insert/update/delete
 ```
 
-**Связи:**
+**Авторизация:**
+
+| Операция | Метод | Поведение |
+|---|---|---|
+| Вход | `supabase.auth.signInWithPassword({ email, password })` | Возвращает `session { user, access_token }`. Сессия хранится в localStorage (`sb-hipster-map-auth-token`). |
+| Регистрация | `supabase.auth.signUp({ email, password, options: { data: { name } } })` | Создаёт пользователя + сессию. Имя сохраняется в `user_metadata`. |
+| Выход | `supabase.auth.signOut()` | Очищает сессию из localStorage. |
+| Восстановление | `supabase.auth.getSession()` + `onAuthStateChange` | На маунте проверяет сохранённую сессию. `onAuthStateChange` слушает ренюшен токена. |
+
+**Таблица `places` (RLS):**
+
+| Операция | Метод | Фильтрация |
+|---|---|---|
+| Чтение | `.select('*').order('created_at', { ascending: false })` | RLS: `auth.uid() = user_id` |
+| Создание | `.insert({ user_id, name, note, lat, lng })` | RLS: пользователь видит только свои записи |
+| Обновление | `.update({ name, note, updated_at }).eq('id', id)` | RLS: только владелец |
+| Удаление | `.delete().eq('id', id)` | RLS: только владелец |
+
+### 3.2 Связи и хранение
 
 ```
 User 1 ─── N Place
 
-  userId на месте ←──── из Bearer-токена
-                     ←──── на сервере автоматически
-                     ←──── в офлайне: '' (пустая строка)
+  user_id на месте ←──── из AuthContext (userId)
+                     ←──── enforced RLS на уровне БД
+                     ←──── клиент отправляет user_id при INSERT
 ```
 
----
-
-### Схема 2: Сценарий «Добавить место»
+### 3.3 Сценарий «Добавить место»
 
 ```
 Пользователь                    Приложение                      Хранение
@@ -186,38 +172,48 @@ User 1 ─── N Place
   │                               │      ┌──────┘         └─────┐│
   │                               │      │                      ││
   │                               │      ▼                      ▼│
-  │                               │  apiCreatePlace()    localStorage.setItem()
-  │                               │  POST /api/places    hipster-map:v1
-  │                               │  { name, note,       │   [ ...old, newPlace ]
-  │                               │    lat, lng }        │
-  │                               │  ┌────┐              │
-  │                               │  │mock│              │
-  │                               │  └─┬──┘              │
-  │                               │    │                  │
-  │                               │    │ generate UUID    │
-  │                               │    │ userId from      │
-  │                               │    │ _tokens[token]   │
-  │                               │    │ createdAt/now    │
-  │                               │    │ updatedAt=now    │
-  │                               │    ▼                  │
-  │                               │  _places.push(place)  │
-  │                               │                      │
-  │                               │◄─────────────────────┘│
-  │                               │  setPlaces([...])    │
-  │                               │  setSelectedId(id)   │
-  │                               │  setEditor(null)     │
+  │                               │  supabase.from('places')     ││
+  │                               │    .insert({                ││
+  │                               │      user_id, name,         ││
+  │                               │      note, lat, lng         ││
+  │                               │    })                        ││
+  │                               │    .select().single()       ││
+  │                               │  ┌──────────────────────┐   ││
+  │                               │  │ Supabase RLS         │   ││
+  │                               │  │ • user_id enforced   │   ││
+  │                               │  │ • UUID auto-gen      │   ││
+  │                               │  │ • created_at auto    │   ││
+  │                               │  └─────────┬────────────┘   ││
+  │                               │            │                ││
+  │                               │            ▼                ││
+  │                               │  Place { id, ... }         ││
+  │                               │                              ││
+  │                               │◄─────────────────────────────┘│
+  │                               │  setPlaces([...])            │
+  │                               │  setEditor(null)             │
   │                               │
   │◄──────────────────────────────│ Маркер на карте
   │                               │  Строка в списке
   │                               │  Счётчик: N+1
-  │                               │
 
 
 Результат:
-  - Place объект в _places (mock) или localStorage
+  - Place создан в Supabase с user_id текущего пользователя
   - Маркер появляется на карте в точке клика
-  - Место первым в списке (сортировка по createdAt desc)
+  - Место первым в списке (сортировка по created_at desc)
   - Счётчик в шапке обновлён
+```
+
+### 3.4 Миграция данных (localStorage v1 → Supabase)
+
+```
+Первый вход пользователя → usePlaces(userId) запускает migrateLocalPlaces()
+                              │
+                              ▼
+  1. loadLocalPlaces() читает hipster-map:v1 из localStorage
+  2. Если есть места → supabase.from('places').insert([...])
+     (user_id привязывается к текущему пользователю)
+  3. При успехе → localStorage.removeItem(STORAGE_KEY)
 ```
 
 ---
@@ -226,39 +222,37 @@ User 1 ─── N Place
 
 ### 4.1 Хранение паролей
 
-Mock-сервер хранит пароли как `btoa(password)` — это **base64-кодирование, не хэш**. Это **не предназначено** для защиты данных. Только для демонстрации.
+Пароли хранятся в Supabase Auth (хэшируются bcrypt на стороне Supabase). Это безопасно.
 
 ### 4.2 Токены
 
-- Токен — простой `crypto.randomUUID()` строка.
-- Нет истечения, нет refresh-token, нет blacklist (кроме `logout` который удаляет из `_tokens`).
-- При перезапуске dev-сервера все токены теряются.
+- Управляются Supabase Auth (`sb-hipster-map-auth-token` в localStorage).
+- `autoRefreshToken: true` — Supabase сам ренюшит токен.
+- `persistSession: true` — сессия сохраняется при перезагрузке страницы.
+- `onAuthStateChange` — слушает изменения сессии (ренюшен, sign-out).
 
 ### 4.3 localStorage
 
 | Ключ | Данные | Примечание |
 |---|---|---|
-| `auth-token` | Бearer-токен авторизации | Очищается при `logout` |
-| `hipster-map:v1` | Места без `userId` | Только офлайн-режим; содержит устаревший формат |
-| `lastLoginEmail` | Последний email | Автозаполнение, не ограничено по размеру |
+| `sb-hipster-map-auth-token` | Сессия Supabase Auth | Управляется автоматически Supabase SDK |
+| `hipster-map:v1` | Старые места ( migrate → Supabase ) | Очищается после успешной миграции. После миграции больше не используется. |
+| `lastLoginEmail` | Последний email | Автозаполнение на login page |
 
 Очистка данных сайта удаляет все данные. Нет миграций между версиями ключей.
 
 ### 4.4 Mock-сервер
 
-- Данные в памяти (`_users`, `_tokens`, `_places`) — **сбрасываются** при каждом перезапуске dev-сервера.
-- Нет email-верификации.
-- Нет rate-limiting.
-- Нет шифрования данных.
-- Двойная регистрация по email заблокирована (409).
-- Нет ограничения на количество мест.
+**Удалён.** Проект полностью переходит на Supabase. Файлы `mock.ts` и `client.ts` удалены.
 
 ### 4.5 Авторизация
 
+- Управление сессиями через Supabase Auth SDK (`autoRefreshToken`, `persistSession`, `onAuthStateChange`).
 - Нет восстановленного пароля.
-- Нет сессий / нескольких устройств.
-- `email` уникален case-insensitively.
-- Пароль: минимум 6 символов (клиент + mock-сервер).
+- Нет email-верификации (отключено по умолчанию).
+- `email` уникален на уровне Supabase Auth.
+- Пароль: минимум 6 символов (клиентская валидация).
+- Имя пользователя хранится в `user_metadata.name`.
 
 ### 4.6 Карта
 
