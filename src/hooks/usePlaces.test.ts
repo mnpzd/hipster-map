@@ -14,34 +14,38 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 import { usePlaces } from './usePlaces'
 
 // ------------------------------------------------------------------
-// Supabase mock — minimal shape matching the real client API
+// Supabase mock — hoisted so vi.mock (which is also hoisted) can
+// reference it without "Cannot access before initialization".
 // ------------------------------------------------------------------
 
-const mockFrom = vi.fn(() => ({
-  select: vi.fn(() => ({
-    order: vi.fn(() => Promise.resolve({ data: [], error: null })),
-  })),
-  insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
-  update: vi.fn(() => Promise.resolve({ data: null, error: null })),
-  delete: vi.fn(() => Promise.resolve({ error: null })),
-  eq: vi.fn(() => ({
-    select: vi.fn(() => Promise.resolve({ data: null, error: null })),
+const { mockSupabase, mockFrom } = vi.hoisted(() => {
+  const mockFrom = vi.fn(() => ({
+    select: vi.fn(() => ({
+      order: vi.fn(() => Promise.resolve({ data: [], error: null })),
+    })),
+    insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
     update: vi.fn(() => Promise.resolve({ data: null, error: null })),
     delete: vi.fn(() => Promise.resolve({ error: null })),
-  })),
-}))
-
-const mockSupabase = {
-  from: mockFrom,
-  auth: {
-    getSession: vi.fn(() => Promise.resolve({ data: { session: null }, error: null })),
-    onAuthStateChange: vi.fn(() => ({
-      data: { subscription: { unsubscribe: vi.fn() } },
+    eq: vi.fn(() => ({
+      select: vi.fn(() => Promise.resolve({ data: null, error: null })),
+      update: vi.fn(() => Promise.resolve({ data: null, error: null })),
+      delete: vi.fn(() => Promise.resolve({ error: null })),
     })),
-    signOut: vi.fn(() => Promise.resolve({ error: null })),
-  },
-  // Used by supabase.ts for createClient
-} as unknown as typeof import('../lib/api/supabase').supabase
+  }))
+
+  const mockSupabase = {
+    from: mockFrom,
+    auth: {
+      getSession: vi.fn(() => Promise.resolve({ data: { session: null }, error: null })),
+      onAuthStateChange: vi.fn(() => ({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      })),
+      signOut: vi.fn(() => Promise.resolve({ error: null })),
+    },
+  } as unknown as typeof import('../lib/api/supabase').supabase
+
+  return { mockSupabase, mockFrom }
+})
 
 // ------------------------------------------------------------------
 // Module mock for supabase

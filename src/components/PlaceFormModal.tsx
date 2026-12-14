@@ -67,7 +67,7 @@ export function PlaceFormModal({
         <h2 id="modal-title" className="modal__title">
           {title}
         </h2>
-        <form onSubmit={handleSubmit} noValidate>
+        <form onSubmit={handleSubmit} noValidate role="form">
           <div className="field">
             <label className="field__label" htmlFor="place-name">
               Название

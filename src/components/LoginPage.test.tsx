@@ -11,15 +11,15 @@
  *
  * Required packages: vitest, @testing-library/react
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach, waitFor } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { LoginPage } from './LoginPage'
 
 // Suppress double-mount logs
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 // Mock useAuth
-const mockLogin = vi.fn().mockResolvedValue(undefined)
+const mockLogin = vi.fn()
 const mockRegister = vi.fn().mockResolvedValue(undefined)
 const mockLogout = vi.fn()
 const mockRefresh = vi.fn().mockResolvedValue(undefined)
@@ -144,8 +144,9 @@ describe('LoginPage', () => {
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
 
-      await new Promise((r) => setTimeout(r, 0))
-      expect(screen.getByRole('alert')).toHaveTextContent('Неверный пароль')
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent('Неверный пароль'),
+      )
     })
 
     it('shows generic error when register fails with non-Error', async () => {
@@ -157,8 +158,9 @@ describe('LoginPage', () => {
       fireEvent.click(screen.getByText('Зарегистрироваться'))
       fireEvent.click(screen.getByRole('button', { name: /Создать аккаунт/i }))
 
-      await new Promise((r) => setTimeout(r, 0))
-      expect(screen.getByRole('alert')).toHaveTextContent('Произошла ошибка. Попробуйте снова.')
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent('Произошла ошибка. Попробуйте снова.'),
+      )
     })
 
     it('clears error on mode switch', async () => {
@@ -169,8 +171,9 @@ describe('LoginPage', () => {
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
 
-      await new Promise((r) => setTimeout(r, 0))
-      expect(screen.getByRole('alert')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toBeInTheDocument(),
+      )
 
       // Switch mode
       fireEvent.click(screen.getByText('Зарегистрироваться'))
@@ -217,9 +220,9 @@ describe('LoginPage', () => {
     })
 
     it('disables button during processing', async () => {
-      const deferred = Promise.defer?.({}) ?? new Promise<void>(() => {})
-      // eslint-disable-next-line @typescript-eslint/no-empty-function
-      mockLogin.mockReturnValue(deferred as any)
+      let resolveLogin: (value: void) => void
+      const deferred = new Promise<void>((r) => { resolveLogin = r })
+      mockLogin.mockReturnValueOnce(deferred)
 
       render(<LoginPage initialStatus="unauthenticated" />)
 
@@ -229,6 +232,9 @@ describe('LoginPage', () => {
 
       // Button text changes to "Подключаюсь..." and is disabled
       expect(screen.getByRole('button', { name: /Подключаюсь/i })).toBeDisabled()
+
+      // Clean up: resolve the deferred promise
+      await act(async () => { resolveLogin() })
     })
   })
 
