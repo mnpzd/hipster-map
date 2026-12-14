@@ -23,12 +23,23 @@ const { mockSupabase, mockFrom } = vi.hoisted(() => {
     select: vi.fn(() => ({
       order: vi.fn(() => Promise.resolve({ data: [], error: null })),
     })),
-    insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
-    update: vi.fn(() => Promise.resolve({ data: null, error: null })),
-    delete: vi.fn(() => Promise.resolve({ error: null })),
+    insert: vi.fn(() => ({
+      select: vi.fn(() => ({
+        single: vi.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+    })),
+    update: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        select: vi.fn(() => ({
+          single: vi.fn().mockResolvedValue({ data: null, error: null }),
+        })),
+      })),
+    })),
+    delete: vi.fn(() => ({
+      eq: vi.fn(() => Promise.resolve({ error: null })),
+    })),
     eq: vi.fn(() => ({
       select: vi.fn(() => Promise.resolve({ data: null, error: null })),
-      update: vi.fn(() => Promise.resolve({ data: null, error: null })),
       delete: vi.fn(() => Promise.resolve({ error: null })),
     })),
   }))
@@ -79,9 +90,21 @@ function setupFetchResult(data: unknown[] | null, error: unknown = null) {
   mockFrom.mockReturnValue({
     select: vi.fn().mockReturnThis(),
     order: vi.fn().mockResolvedValue({ data, error }),
-    insert: vi.fn().mockResolvedValue({ data: null, error: null }),
-    update: vi.fn().mockResolvedValue({ data: null, error: null }),
-    delete: vi.fn().mockResolvedValue({ error: null }),
+    insert: vi.fn(() => ({
+      select: vi.fn(() => ({
+        single: vi.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+    })),
+    update: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        select: vi.fn(() => ({
+          single: vi.fn().mockResolvedValue({ data: null, error: null }),
+        })),
+      })),
+    })),
+    delete: vi.fn(() => ({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+    })),
     eq: vi.fn().mockReturnThis(),
   })
 }
@@ -90,9 +113,15 @@ function setupInsertResult(data: unknown, error: unknown = null) {
   mockFrom.mockReturnValue({
     select: vi.fn().mockReturnThis(),
     order: vi.fn().mockResolvedValue({ data: [], error: null }),
-    insert: vi.fn().mockResolvedValue({ data, error }),
+    insert: vi.fn(() => ({
+      select: vi.fn(() => ({
+        single: vi.fn().mockResolvedValue({ data, error }),
+      })),
+    })),
     update: vi.fn().mockResolvedValue({ data: null, error: null }),
-    delete: vi.fn().mockResolvedValue({ error: null }),
+    delete: vi.fn(() => ({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+    })),
     eq: vi.fn().mockReturnThis(),
   })
 }
@@ -102,8 +131,16 @@ function setupUpdateResult(data: unknown, error: unknown = null) {
     select: vi.fn().mockReturnThis(),
     order: vi.fn().mockResolvedValue({ data: [], error: null }),
     insert: vi.fn().mockResolvedValue({ data: null, error: null }),
-    update: vi.fn().mockResolvedValue({ data, error }),
-    delete: vi.fn().mockResolvedValue({ error: null }),
+    update: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        select: vi.fn(() => ({
+          single: vi.fn().mockResolvedValue({ data, error }),
+        })),
+      })),
+    })),
+    delete: vi.fn(() => ({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+    })),
     eq: vi.fn().mockReturnThis(),
   })
 }
@@ -114,7 +151,9 @@ function setupDeleteResult(error: unknown = null) {
     order: vi.fn().mockResolvedValue({ data: [], error: null }),
     insert: vi.fn().mockResolvedValue({ data: null, error: null }),
     update: vi.fn().mockResolvedValue({ data: null, error: null }),
-    delete: vi.fn().mockResolvedValue({ error }),
+    delete: vi.fn(() => ({
+      eq: vi.fn().mockResolvedValue({ error }),
+    })),
     eq: vi.fn().mockReturnThis(),
   })
 }
