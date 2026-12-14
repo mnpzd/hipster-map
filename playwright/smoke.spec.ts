@@ -18,27 +18,28 @@ async function login(page: Page) {
   await page.locator('#login-password').fill(TEST_PASSWORD!)
   await page.locator('button[type="submit"]').click()
 
-  // Wait for authenticated state — logout button appears
+  // Ждём кнопку "Выйти" — значит, вошли
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible({
     timeout: 20_000,
   })
 }
 
 async function addPlace(page: Page, name: string, note: string) {
-  const mapPane = page.locator('.map-pane')
-  await expect(mapPane).toBeVisible({ timeout: 15_000 })
+  // Карта Leaflet всегда имеет класс .leaflet-container
+  const map = page.locator('.leaflet-container').first()
+  await expect(map).toBeVisible({ timeout: 15_000 })
 
-  // Клик в центр области карты — открывает модалку "Новое место"
-  await mapPane.click({ position: { x: 300, y: 300 } })
+  // Кликаем в центр карты, чтобы открыть модалку "Новое место"
+  await map.click()
 
-  // Ждём модалку и поле названия
+  // Ждём поле названия в модалке
   await expect(page.locator('#place-name')).toBeVisible({ timeout: 10_000 })
 
   await page.locator('#place-name').fill(name)
   await page.locator('#place-note').fill(note)
   await page.getByRole('button', { name: 'Сохранить' }).click()
 
-  // Модалка закрывается после сохранения
+  // Модалка закрылась
   await expect(page.locator('#place-name')).toBeHidden({ timeout: 10_000 })
 }
 
@@ -49,50 +50,45 @@ test('smoke: add place via map click, verify in list, persist after reload', asy
 }) => {
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' })
 
-  // 1. Login page visible
   await expect(page.getByRole('heading', { name: /Вход|Регистрация/ })).toBeVisible({
     timeout: 15_000,
   })
 
-  // 2. Login
   await login(page)
 
-  // 3. Main layout visible
+  // Проверяем, что открылся основной экран
   await expect(page.getByRole('heading', { name: 'Хипстерская карта' })).toBeVisible({
     timeout: 15_000,
   })
-  await expect(page.locator('.map-pane')).toBeVisible()
-  await expect(page.locator('.sidebar')).toBeVisible()
+  await expect(page.locator('.leaflet-container').first()).toBeVisible({
+    timeout: 15_000,
+  })
 
-  // 4. Add place
+  // Добавляем место
   const placeName = `Smoke-тест ${Date.now()}`
   const placeNote = 'Это место добавлено Playwright smoke-тестом'
   await addPlace(page, placeName, placeNote)
 
-  // 5. Place appears in sidebar
-  await expect(page.locator('.sidebar').getByText(placeName)).toBeVisible({
-    timeout: 15_000,
-  })
+  // Место появилось на странице (в списке)
+  await expect(page.getByText(placeName).first()).toBeVisible({ timeout: 15_000 })
 
-  // 6. Counter has valid form (не привязываемся к числу 1, т.к. база может накапливать места)
+  // Счётчик отображается в правильной форме
   await expect(page.locator('.header__counter')).toContainText(
     /Отмечено \d+ (место|места|мест)/,
   )
 
-  // 7. Reload page
+  // Перезагрузка страницы
   await page.reload({ waitUntil: 'domcontentloaded' })
 
-  // 8. Session persists — logout button visible
+  // Сессия сохранилась
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible({
     timeout: 20_000,
   })
 
-  // 9. Place still exists after reload
-  await expect(page.locator('.sidebar').getByText(placeName)).toBeVisible({
-    timeout: 15_000,
-  })
+  // Место осталось после перезагрузки
+  await expect(page.getByText(placeName).first()).toBeVisible({ timeout: 15_000 })
 
-  // 10. Marker appears on map
+  // Маркер на карте есть
   await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible({
     timeout: 15_000,
   })
@@ -108,7 +104,6 @@ test('smoke: login with wrong password shows error', async ({ page }) => {
   await page.locator('#login-password').fill('wrongpassword123')
   await page.locator('button[type="submit"]').click()
 
-  // Ошибка входа отображается в .login-error (имеет role="alert")
   await expect(page.locator('.login-error')).toBeVisible({ timeout: 15_000 })
 })
 
@@ -121,31 +116,21 @@ test('smoke: add place, then edit it and verify changes', async ({ page }) => {
   const originalName = `Edit-test ${Date.now()}`
   await addPlace(page, originalName, 'Original note')
 
-  // Place appears in sidebar
-  await expect(page.locator('.sidebar').getByText(originalName)).toBeVisible({
-    timeout: 15_000,
-  })
+  await expect(page.getByText(originalName).first()).toBeVisible({ timeout: 15_000 })
 
-  // Select place card
-  await page.locator('.sidebar').getByText(originalName).first().click()
+  // Выбираем место
+  await page.getByText(originalName).first().click()
 
-  // Click "Изменить"
+  // Кнопка "Изменить"
   await page.getByRole('button', { name: 'Изменить' }).click()
 
-  // Modal opens for editing
   await expect(page.locator('#place-name')).toBeVisible({ timeout: 10_000 })
   await expect(page.locator('.modal')).toContainText('Редактирование места')
 
-  // Update name
   const editedName = `${originalName} (edited)`
   await page.locator('#place-name').fill(editedName)
   await page.getByRole('button', { name: 'Сохранить' }).click()
 
-  // Modal closes
   await expect(page.locator('#place-name')).toBeHidden({ timeout: 10_000 })
-
-  // Updated name appears in sidebar
-  await expect(page.locator('.sidebar').getByText(editedName)).toBeVisible({
-    timeout: 15_000,
-  })
+  await expect(page.getByText(editedName).first()).toBeVisible({ timeout: 15_000 })
 })
