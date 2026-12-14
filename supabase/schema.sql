@@ -38,3 +38,8 @@ create policy "Users can update their own places"
 create policy "Users can delete their own places"
   on places for delete
   using (auth.uid() = user_id);
+
+-- Grant schema/table access to authenticated users
+-- (RLS policies above enforce row-level isolation)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.places to authenticated;
