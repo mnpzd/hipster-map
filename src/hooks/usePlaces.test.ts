@@ -1,22 +1,9 @@
 /**
  * Tests for usePlaces hook — CRUD operations with mocked Supabase.
- *
- * Catches:
- * - Empty name after trim throws correct error
- * - addPlace updates state correctly
- * - updatePlace updates state correctly
- * - removePlace optimistically removes, rolls back on error
- *
- * Required packages: vitest, @testing-library/react
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { usePlaces } from './usePlaces'
-
-// ------------------------------------------------------------------
-// Supabase mock — hoisted so vi.mock (which is also hoisted) can
-// reference it without "Cannot access before initialization".
-// ------------------------------------------------------------------
 
 const { mockSupabase, mockFrom } = vi.hoisted(() => {
   const mockFrom = vi.fn(() => ({
@@ -58,20 +45,11 @@ const { mockSupabase, mockFrom } = vi.hoisted(() => {
   return { mockSupabase, mockFrom }
 })
 
-// ------------------------------------------------------------------
-// Module mock for supabase
-// ------------------------------------------------------------------
-
 vi.mock('../lib/api/supabase', () => ({
   supabase: mockSupabase,
 }))
 
-// Suppress strict-mode double-mount logs
 vi.spyOn(console, 'error').mockImplementation(() => {})
-
-// ------------------------------------------------------------------
-// Test fixtures
-// ------------------------------------------------------------------
 
 const TEST_USER_ID = 'user-test-1'
 
@@ -158,29 +136,19 @@ function setupDeleteResult(error: unknown = null) {
   })
 }
 
-// ------------------------------------------------------------------
-// Tests
-// ------------------------------------------------------------------
-
 describe('usePlaces', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    // Default: fetch returns empty, no errors
+    if (typeof localStorage !== 'undefined') localStorage.clear()
     setupFetchResult(null)
   })
 
   afterEach(() => {
-    vi.useRealTimers()
     vi.clearAllMocks()
   })
-
-  // ---- Add place ----
 
   describe('addPlace', () => {
     it('throws when name is empty string', async () => {
       const { result } = renderHook(() => usePlaces(TEST_USER_ID))
-
-      // Wait for initial fetch to complete
       await waitFor(() => expect(result.current.isLoading).toBe(false))
 
       await act(async () => {
@@ -240,8 +208,6 @@ describe('usePlaces', () => {
     })
   })
 
-  // ---- Update place ----
-
   describe('updatePlace', () => {
     it('updates place in state on success', async () => {
       const initialPlace = {
@@ -260,10 +226,8 @@ describe('usePlaces', () => {
         updated_at: '2026-01-16T10:00:00.000Z',
       }
 
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
-
-      // Seed initial data
       setupFetchResult([initialPlace])
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       await waitFor(() => expect(result.current.places).toHaveLength(1))
 
       setupUpdateResult(updatedPlace)
@@ -280,8 +244,8 @@ describe('usePlaces', () => {
     it('throws when update fails', async () => {
       const place = { ...MOCK_PLACE, id: 'p-existing' }
 
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult([place])
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       await waitFor(() => expect(result.current.places).toHaveLength(1))
 
       setupUpdateResult(null, { message: 'update failed' })
@@ -292,19 +256,16 @@ describe('usePlaces', () => {
         ).rejects.toThrow('update failed')
       })
 
-      // State unchanged
       expect(result.current.places[0].name).toBe('Кофе')
     })
   })
-
-  // ---- Delete place ----
 
   describe('removePlace', () => {
     it('optimistically removes place from state', async () => {
       const place = { ...MOCK_PLACE, id: 'p-existing' }
 
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult([place])
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       await waitFor(() => expect(result.current.places).toHaveLength(1))
 
       setupDeleteResult(null)
@@ -319,8 +280,8 @@ describe('usePlaces', () => {
     it('sets error state when delete fails (does NOT restore place)', async () => {
       const place = { ...MOCK_PLACE, id: 'p-existing' }
 
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult([place])
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       await waitFor(() => expect(result.current.places).toHaveLength(1))
 
       const deleteError = { message: 'delete failed' }
@@ -330,16 +291,12 @@ describe('usePlaces', () => {
         await result.current.removePlace('p-existing')
       })
 
-      // Optimistic removal still happened
       expect(result.current.places).toHaveLength(0)
-      // Error state set
       await waitFor(() => {
         expect(result.current.error).toBe('delete failed')
       })
     })
   })
-
-  // ---- Initial load ----
 
   describe('initial load', () => {
     it('is loading on first render', () => {
@@ -348,8 +305,8 @@ describe('usePlaces', () => {
     })
 
     it('resolves to empty array when no places', async () => {
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult(null)
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
 
       await waitFor(() => expect(result.current.isLoading).toBe(false))
       expect(result.current.places).toEqual([])
@@ -359,20 +316,19 @@ describe('usePlaces', () => {
       const older = { ...MOCK_PLACE, id: 'p-2', name: 'Старое', created_at: '2026-01-10T10:00:00.000Z' }
       const newer = { ...MOCK_PLACE, id: 'p-1', name: 'Новое', created_at: '2026-01-16T10:00:00.000Z' }
 
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult([older, newer])
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
 
       await waitFor(() => expect(result.current.isLoading).toBe(false))
 
       expect(result.current.places).toHaveLength(2)
-      // Supabase already returns ordered, hook stores as-is
       expect(result.current.places[0].name).toBe('Старое')
       expect(result.current.places[1].name).toBe('Новое')
     })
 
     it('shows error message when fetch fails', async () => {
-      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
       setupFetchResult(null, { message: 'Network error' })
+      const { result } = renderHook(() => usePlaces(TEST_USER_ID))
 
       await waitFor(() => expect(result.current.isLoading).toBe(false))
 

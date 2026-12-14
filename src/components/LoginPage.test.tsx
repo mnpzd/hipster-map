@@ -1,30 +1,15 @@
 // @vitest-environment jsdom
-/**
- * Tests for LoginPage — mode switch, field visibility, error handling.
- *
- * Catches:
- * - Name field not showing/hiding on mode switch
- * - Error not clearing on mode switch
- * - Wrong submit button text
- * - Disabled button during processing
- * - Password field attributes wrong
- *
- * Required packages: vitest, @testing-library/react
- */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { LoginPage } from './LoginPage'
 
-// Suppress double-mount logs
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
-// Mock useAuth
 const mockLogin = vi.fn()
 const mockRegister = vi.fn().mockResolvedValue(undefined)
 const mockLogout = vi.fn()
 const mockRefresh = vi.fn().mockResolvedValue(undefined)
 
-// Dynamic status: starts unauthenticated, becomes 'loading' when login/register is called
 let mockStatusValue: 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'conflict' = 'unauthenticated'
 
 vi.mock('../context/AuthContext', () => ({
@@ -41,14 +26,10 @@ describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockStatusValue = 'unauthenticated'
-    // Default: set loading status when login/register called
     mockLogin.mockImplementation(() => { mockStatusValue = 'loading'; return undefined })
     mockRegister.mockImplementation(() => { mockStatusValue = 'loading'; return undefined })
-    // Clear localStorage for each test
     localStorage.clear()
   })
-
-  // ---- Default state (login mode) ----
 
   describe('initial state', () => {
     it('shows login title', () => {
@@ -90,8 +71,6 @@ describe('LoginPage', () => {
       expect(passInput).toHaveAttribute('minlength', '6')
     })
   })
-
-  // ---- Registration mode ----
 
   describe('register mode', () => {
     it('switches to register when clicking "Зарегистрироваться"', () => {
@@ -140,8 +119,6 @@ describe('LoginPage', () => {
     })
   })
 
-  // ---- Error handling ----
-
   describe('errors', () => {
     it('shows error when login fails', async () => {
       mockLogin.mockRejectedValueOnce(new Error('Неверный пароль'))
@@ -151,23 +128,20 @@ describe('LoginPage', () => {
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
 
-      await waitFor(() =>
-        expect(screen.getByRole('alert')).toHaveTextContent('Неверный пароль'),
-      )
+      expect(await screen.findByRole('alert')).toHaveTextContent('Неверный пароль')
     })
 
     it('shows generic error when register fails with non-Error', async () => {
       mockRegister.mockRejectedValueOnce('string error')
       render(<LoginPage initialStatus="unauthenticated" />)
 
+      // Switch to register FIRST, then fill password (switch clears password)
+      fireEvent.click(screen.getByText('Зарегистрироваться'))
       fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'test@example.com' } })
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123' } })
-      fireEvent.click(screen.getByText('Зарегистрироваться'))
       fireEvent.click(screen.getByRole('button', { name: /Создать аккаунт/i }))
 
-      await waitFor(() =>
-        expect(screen.getByRole('alert')).toHaveTextContent('Произошла ошибка. Попробуйте снова.'),
-      )
+      expect(await screen.findByRole('alert')).toHaveTextContent('Произошла ошибка. Попробуйте снова.')
     })
 
     it('clears error on mode switch', async () => {
@@ -178,17 +152,12 @@ describe('LoginPage', () => {
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
 
-      await waitFor(() =>
-        expect(screen.getByRole('alert')).toBeInTheDocument(),
-      )
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
 
-      // Switch mode
       fireEvent.click(screen.getByText('Зарегистрироваться'))
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
   })
-
-  // ---- Login submit ----
 
   describe('submit', () => {
     it('calls login with email and password in login mode', async () => {
@@ -219,10 +188,8 @@ describe('LoginPage', () => {
 
       fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'test@example.com' } })
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123456' } })
-      // Name field left empty
       fireEvent.click(screen.getByRole('button', { name: /Создать аккаунт/i }))
 
-      // name || undefined → undefined when empty
       expect(mockRegister).toHaveBeenCalledWith('test@example.com', 'pass123456', undefined)
     })
 
@@ -231,24 +198,20 @@ describe('LoginPage', () => {
       const deferred = new Promise<void>((r) => { resolveLogin = r })
       mockLogin.mockReturnValueOnce(deferred)
 
-      render(<LoginPage initialStatus="unauthenticated" />)
+      const { rerender } = render(<LoginPage initialStatus="unauthenticated" />)
 
       fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'test@example.com' } })
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123456' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
 
-      // Set loading status manually (mockReturnValueOnce replaces beforeEach impl)
       mockStatusValue = 'loading'
+      rerender(<LoginPage initialStatus="unauthenticated" />)
 
-      // Button text changes to "Подключаюсь..." and is disabled
       expect(screen.getByRole('button', { name: /Подключаюсь/i })).toBeDisabled()
 
-      // Clean up: resolve the deferred promise
       await act(async () => { resolveLogin() })
     })
   })
-
-  // ---- localStorage persistence ----
 
   describe('lastLoginEmail', () => {
     it('restores email from localStorage on mount', async () => {
