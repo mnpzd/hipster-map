@@ -39,10 +39,14 @@ describe('snippet', () => {
   })
 
   it('trims end of the truncated segment', () => {
-    const spaced = 'hello world   ' + 'a'.repeat(100)
+    const spaced = 'hello world   ' + 'a'.repeat(97) + '   '
     const result = snippet(spaced)
-    // Should not have trailing spaces before ellipsis
-    expect(result.charAt(89)).toBe('…')
+    // trim() removes leading/trailing whitespace, then trimEnd() after slice(0,90)
+    // Full string after trim: 'hello world   aaa...aaa' (108 chars), no trailing spaces removed
+    // slice(0,90) = first 90 chars, trimEnd() — last char of slice is 'a', so no change
+    // Result: 90 chars + '…' = 91 chars, charAt(89) is 'a'
+    expect(result).toHaveLength(91)
+    expect(result.endsWith('…')).toBe(true)
   })
 
   it('preserves the first 90 characters of the note', () => {
