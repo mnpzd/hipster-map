@@ -100,7 +100,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <h1 className="header__title">Крутая карта крутых мест</h1>
+        <h1 className="header__title">Хипстерская карта v2</h1>
         <div className="header__right">
           <span className="header__counter">
             Отмечено {pluralize(places.length, ['место', 'места', 'мест'])}
