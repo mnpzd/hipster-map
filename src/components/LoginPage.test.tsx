@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for LoginPage — mode switch, field visibility, error handling.
  *
