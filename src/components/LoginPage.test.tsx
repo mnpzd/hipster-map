@@ -14,7 +14,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { LoginPage } from './LoginPage'
-import * as AuthContext from '../context/AuthContext'
 
 // Suppress double-mount logs
 vi.spyOn(console, 'error').mockImplementation(() => {})
