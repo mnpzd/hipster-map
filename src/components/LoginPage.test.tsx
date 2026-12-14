@@ -11,8 +11,8 @@
  *
  * Required packages: vitest, @testing-library/react
  */
-import { describe, expect, it, vi, beforeEach, waitFor } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { LoginPage } from './LoginPage'
 
 // Suppress double-mount logs
@@ -24,19 +24,26 @@ const mockRegister = vi.fn().mockResolvedValue(undefined)
 const mockLogout = vi.fn()
 const mockRefresh = vi.fn().mockResolvedValue(undefined)
 
+// Dynamic status: starts unauthenticated, becomes 'loading' when login/register is called
+let mockStatusValue: 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'conflict' = 'unauthenticated'
+
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     login: mockLogin,
     register: mockRegister,
     logout: mockLogout,
     refresh: mockRefresh,
-    status: 'unauthenticated' as const,
+    get status() { return mockStatusValue },
   }),
 }))
 
 describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockStatusValue = 'unauthenticated'
+    // Default: set loading status when login/register called
+    mockLogin.mockImplementation(() => { mockStatusValue = 'loading'; return undefined })
+    mockRegister.mockImplementation(() => { mockStatusValue = 'loading'; return undefined })
     // Clear localStorage for each test
     localStorage.clear()
   })
@@ -229,6 +236,9 @@ describe('LoginPage', () => {
       fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'test@example.com' } })
       fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'pass123456' } })
       fireEvent.click(screen.getByRole('button', { name: /Войти/i }))
+
+      // Set loading status manually (mockReturnValueOnce replaces beforeEach impl)
+      mockStatusValue = 'loading'
 
       // Button text changes to "Подключаюсь..." and is disabled
       expect(screen.getByRole('button', { name: /Подключаюсь/i })).toBeDisabled()
